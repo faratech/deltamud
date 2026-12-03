@@ -314,3 +314,74 @@ async fn linkless_idle_rent_retains_a_snapshot_before_extraction() {
     );
     std::fs::remove_dir_all(path).unwrap();
 }
+
+#[tokio::test]
+async fn auction_bid_is_refunded_before_disconnect_is_saved() {
+    let (mut game, bidder, conn, path, _) = rental_game(PersistenceFormat::C, "rent").await;
+    let mut seller = Character::new_player("Seller".into(), Class::Warrior, Race::Human);
+    seller.idnum = 999;
+    let seller = game.state.create_char(seller);
+    let lot = game.state.load_object(703).unwrap();
+    game.state.obj_to_char(lot, seller);
+    crate::auction::do_auction(&mut game.state, seller, "gear703 10", 0);
+    assert_eq!(game.state.econ.auction.obj, Some(lot));
+    crate::auction::do_bid(&mut game.state, bidder, "100", 0);
+    assert_eq!(game.state.get_char(bidder).unwrap().points.gold, 99_900);
+    game.disconnect(conn).await;
+    game.disconnect(conn).await;
+    assert_eq!(game.await_all_player_saves().await, 0);
+    assert_eq!(
+        game.load_player_latest("Rental").await.unwrap().points.gold,
+        100_000
+    );
+    assert!(game.state.get_char(seller).unwrap().carrying.contains(&lot));
+    assert!(game.state.econ.auction.obj.is_none());
+    std::fs::remove_dir_all(path).unwrap();
+}
+
+#[tokio::test]
+async fn renting_seller_retains_the_lot_after_reload() {
+    let (mut game, seller, conn, path, tent) = rental_game(PersistenceFormat::C, "rent").await;
+    let name = game
+        .state
+        .get_obj(tent)
+        .unwrap()
+        .name
+        .split_whitespace()
+        .next()
+        .unwrap()
+        .to_owned();
+    crate::auction::do_auction(&mut game.state, seller, &name, 0);
+    assert_eq!(game.state.econ.auction.obj, Some(tent));
+    let rent_path = crate::objsave::crash_filename(&game.state.config.lib_path, "Rental").unwrap();
+    std::fs::remove_file(&rent_path).unwrap();
+    std::fs::create_dir(&rent_path).unwrap();
+    assert!(!crate::objsave::crash_rentsave(&mut game.state, seller, 0));
+    assert_eq!(game.state.econ.auction.obj, Some(tent));
+    assert!(
+        !game
+            .state
+            .get_char(seller)
+            .unwrap()
+            .carrying
+            .contains(&tent)
+    );
+    std::fs::remove_dir(&rent_path).unwrap();
+    assert!(crate::objsave::crash_rentsave(&mut game.state, seller, 0));
+    assert!(game.state.econ.auction.obj.is_none());
+    game.disconnect(conn).await;
+    assert_eq!(game.await_all_player_saves().await, 0);
+    let saved = game.load_player_latest("Rental").await.unwrap();
+    let restored = game.state.create_char(saved);
+    crate::objsave::crash_load(&mut game.state, restored, path.to_str().unwrap());
+    let restored_lots = game
+        .state
+        .get_char(restored)
+        .unwrap()
+        .carrying
+        .iter()
+        .filter(|oid| game.state.get_obj(**oid).unwrap().name == "gear703")
+        .count();
+    assert_eq!(restored_lots, 1);
+    std::fs::remove_dir_all(path).unwrap();
+}

@@ -23,7 +23,7 @@ BINDIR = ../../bin
 # location of Circle include files
 INCDIR = ..
 
-CFLAGS = -g -O2 $(MYFLAGS) $(PROFILE) -I$(INCDIR)
+CFLAGS = -std=gnu17 -g -O2 $(MYFLAGS) $(PROFILE) -I$(INCDIR)
 
 default: all
 

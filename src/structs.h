@@ -594,7 +594,9 @@ typedef signed char		sbyte;
 typedef unsigned char		ubyte;
 typedef signed short int	sh_int;
 typedef unsigned short int	ush_int;
+#ifndef bool
 typedef char			bool;
+#endif
 
 #ifndef CIRCLE_WINDOWS
 typedef char			byte;

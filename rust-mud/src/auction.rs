@@ -737,6 +737,19 @@ pub fn do_auctioneer(g: &mut GameState, ch: CharId, argument: &str, _subcmd: i32
 // (or destroying) the item (immortal "stopauc").
 // ---------------------------------------------------------------------------
 pub fn do_stop_auction(g: &mut GameState, ch: CharId, _argument: &str, _subcmd: i32) {
+    cancel_auction(g);
+    g.send_to_char(ch, "&YOkay.&n\r\n");
+}
+
+pub(crate) fn cancel_on_departure(g: &mut GameState, ch: CharId) {
+    let id = get_idnum(g, ch);
+    let a = auction(g);
+    if a.ticks != AUC_NONE && id >= 0 && (a.seller == id || a.bidder == id) {
+        cancel_auction(g);
+    }
+}
+
+fn cancel_auction(g: &mut GameState) {
     let (seller_id, bidder_id, obj, bid) = {
         let a = auction(g);
         (a.seller, a.bidder, a.obj, a.bid)
@@ -745,7 +758,13 @@ pub fn do_stop_auction(g: &mut GameState, ch: CharId, _argument: &str, _subcmd: 
     // Return the escrowed object to the seller, or destroy it if he's gone.
     if let Some(oid) = obj {
         match get_ch_by_id(g, seller_id) {
-            Some(sid) => g.obj_to_char(oid, sid),
+            Some(sid) => {
+                g.obj_to_char(oid, sid);
+                g.send_to_char(
+                    sid,
+                    "The auction has been cancelled. Your lot was returned.\r\n",
+                );
+            }
             None => {
                 g.extract_obj(oid);
             }
@@ -758,11 +777,15 @@ pub fn do_stop_auction(g: &mut GameState, ch: CharId, _argument: &str, _subcmd: 
             if let Some(c) = g.get_char_mut(bid_ch) {
                 crate::gold::credit(c, crate::gold::Account::Carried, bid);
             }
+            g.request_player_save(bid_ch);
+            g.send_to_char(
+                bid_ch,
+                "The auction has been cancelled. Your bid was returned.\r\n",
+            );
         }
     }
 
     auction_reset(g);
-    g.send_to_char(ch, "&YOkay.&n\r\n");
 }
 
 // ---------------------------------------------------------------------------

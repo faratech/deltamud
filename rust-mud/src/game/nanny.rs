@@ -2209,6 +2209,7 @@ ARE YOU ABSOLUTELY SURE?\r\n\r\nPlease type \"yes\" to confirm: ",
                 .is_some_and(|c| !c.is_npc && c.desc.is_none())
         }) {
             crate::arena::on_link_lost(&mut self.state, cid);
+            crate::auction::cancel_on_departure(&mut self.state, cid);
             let mut aliases_saved = true;
             if let Some(snapshot) = self.snapshot_online_player_for_save(cid) {
                 self.state.update_player_index_from_character(

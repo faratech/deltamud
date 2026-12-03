@@ -17,7 +17,7 @@ PROFILE =
 
 BINDIR = ../bin
 
-CFLAGS = -g -O2 $(MYFLAGS) $(PROFILE)
+CFLAGS = -std=gnu17 -g -O2 $(MYFLAGS) $(PROFILE)
 
 OBJFILES = comm.o act.comm.o act.create.o act.informative.o act.movement.o act.item.o \
 	act.offensive.o act.other.o act.social.o act.wizard.o alias.o ban.o boards.o \

@@ -1048,12 +1048,17 @@ pub fn crash_crashsave(g: &mut GameState, ch: CharId) -> bool {
 /// complete replacement is durable.
 fn prepare_rental_state(g: &GameState, ch: CharId) -> Option<GameState> {
     let character = g.get_char(ch)?;
+    let auction = &g.econ.auction;
+    let lot = auction
+        .obj
+        .filter(|_| character.idnum >= 0 && auction.seller == character.idnum);
     let roots: Vec<ObjId> = character
         .equipment
         .iter()
         .flatten()
         .copied()
         .chain(character.carrying.iter().copied())
+        .chain(lot)
         .collect();
     let walk = walk_object_graph(
         roots,
@@ -1068,6 +1073,18 @@ fn prepare_rental_state(g: &GameState, ch: CharId) -> Option<GameState> {
     prepared.chars.insert(ch, character.clone());
     for visit in walk.visits {
         prepared.objs.insert(visit.id, g.get_obj(visit.id)?.clone());
+    }
+    // Include this player's share of escrow in the staged rental. Cancel
+    // the live auction only once the rental file has been durably written.
+    if let Some(oid) = lot {
+        prepared.obj_to_char(oid, ch);
+    }
+    if auction.obj.is_some() && auction.bidder == character.idnum && character.idnum >= 0 {
+        crate::gold::credit(
+            prepared.get_char_mut(ch)?,
+            crate::gold::Account::Carried,
+            auction.bid,
+        );
     }
     crash_extract_norents_from_equipped(&mut prepared, ch);
     let carrying = prepared.get_char(ch)?.carrying.clone();
@@ -1113,6 +1130,7 @@ pub fn crash_rentsave(g: &mut GameState, ch: CharId, cost: i32) -> bool {
     if !write_crash_file(&prepared, ch, &rent) {
         return false;
     }
+    crate::auction::cancel_on_departure(g, ch);
     finish_rental_save(g, ch);
     true
 }
@@ -1143,6 +1161,7 @@ pub fn crash_cryosave(g: &mut GameState, ch: CharId, cost: i32) -> bool {
     if !write_crash_file(&prepared, ch, &rent) {
         return false;
     }
+    crate::auction::cancel_on_departure(g, ch);
     if let Some(c) = g.get_char_mut(ch) {
         c.points.gold = gold;
         c.act_flags |= PLR_CRYO;
@@ -1194,6 +1213,7 @@ pub fn crash_idlesave(g: &mut GameState, ch: CharId) -> bool {
     if !write_crash_file(&prepared, ch, &rent) {
         return false;
     }
+    crate::auction::cancel_on_departure(g, ch);
     finish_rental_save(g, ch);
     true
 }
