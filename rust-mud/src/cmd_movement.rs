@@ -690,7 +690,23 @@ fn death_trap_effect(g: &mut GameState, ch: CharId) -> bool {
     if let Some(c) = g.get_char_mut(ch) {
         c.act_flags &= !(PLR_KILLER | PLR_THIEF);
     }
-    g.extract_char(ch);
+    // C extract_char leaves the victim's things in the death room.
+    if let Some(rnum) = g.get_char(ch).and_then(|c| c.in_room) {
+        let carried = g
+            .get_char(ch)
+            .map(|c| c.carrying.clone())
+            .unwrap_or_default();
+        for oid in carried {
+            g.obj_from_anywhere(oid);
+            g.obj_to_room(oid, rnum);
+        }
+        for p in 0..NUM_WEARS {
+            if let Some(oid) = g.unequip_char(ch, p) {
+                g.obj_to_room(oid, rnum);
+            }
+        }
+    }
+    crate::combat::finish_death(g, ch);
     true
 }
 
@@ -3318,8 +3334,12 @@ mod tests {
     }
 
     #[test]
-    fn mortal_entering_death_room_is_extracted() {
-        let mut g = GameState::new(Config::default());
+    fn mortal_entering_death_room_dies_and_returns_home() {
+        let lib = std::env::temp_dir().join(format!("deltamud-death-room-{}", std::process::id()));
+        std::fs::create_dir_all(&lib).unwrap();
+        let mut config = Config::default();
+        config.lib_path = lib.to_string_lossy().into_owned();
+        let mut g = GameState::new(config);
         let from = g.add_room(Room::new(
             100,
             0,
@@ -3346,7 +3366,9 @@ mod tests {
         g.char_to_room(ch, from);
 
         assert!(!perform_move(&mut g, ch, NORTH as i32, false));
-        assert!(!g.char_exists(ch));
+        assert_eq!(g.get_char(ch).unwrap().points.hit, 1);
+        assert_eq!(g.get_char(ch).unwrap().in_room, Some(from));
+        std::fs::remove_dir_all(lib).unwrap();
         assert!(
             g.descriptors
                 .get(&conn)

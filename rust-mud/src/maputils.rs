@@ -2905,9 +2905,7 @@ const WEATHER_CORPSE_NAMES: [&str; WEATHER_TOTAL] = [
 
 /// The weather death path (maputils.c weather_show_pos POS_DEAD tail): stop
 /// fighting, strip affects, scream, drop a (weather-flavoured) corpse with the
-/// PC's loot, then extract. Mirrors raw_kill closely; PC respawn is the
-/// observable result of extract_char unlinking the descriptor (menu re-entry),
-/// matching C's extract_char(ch) call here.
+/// PC's loot, then respawn or ghost the player as raw_kill does.
 fn weather_die(g: &mut GameState, ch: CharId, wtype: usize) {
     cleanup_weather_death_player_state(g, ch);
 
@@ -2971,8 +2969,7 @@ fn weather_die(g: &mut GameState, ch: CharId, wtype: usize) {
         g.obj_to_room(corpse, rnum);
     }
 
-    // C: extract_char(ch) — for a PC this unlinks the descriptor (respawn/menu).
-    g.extract_char(ch);
+    crate::combat::finish_death(g, ch);
 }
 
 fn cleanup_weather_death_player_state(g: &mut GameState, ch: CharId) {
@@ -3134,7 +3131,10 @@ WorldMap:\n",
     }
 
     fn weather_corpse_descriptions(wtype: usize) -> (String, String) {
-        let mut g = GameState::new(Config::default());
+        let dir = temp_lib_with_worldmap("weather-corpse", 1, 1, "");
+        let mut cfg = Config::default();
+        cfg.lib_path = dir.to_string_lossy().to_string();
+        let mut g = GameState::new(cfg);
         let room = g.add_room(Room::new(
             100,
             0,
@@ -3147,6 +3147,7 @@ WorldMap:\n",
 
         let corpse = *g.rooms[room].contents.first().expect("weather corpse");
         let obj = g.get_obj(corpse).unwrap();
+        let _ = std::fs::remove_dir_all(dir);
         (obj.short_description.clone(), obj.description.clone())
     }
 
@@ -3523,8 +3524,11 @@ WorldMap:\n\
     }
 
     #[test]
-    fn weather_die_transfers_connected_pc_gold_to_corpse() {
-        let mut g = GameState::new(Config::default());
+    fn weather_die_empties_connected_pc_into_corpse_and_saves() {
+        let dir = temp_lib_with_worldmap("weather-die", 1, 1, "");
+        let mut cfg = Config::default();
+        cfg.lib_path = dir.to_string_lossy().to_string();
+        let mut g = GameState::new(cfg);
         let room = g.add_room(Room::new(
             100,
             0,
@@ -3540,10 +3544,28 @@ WorldMap:\n\
             c.desc = Some(conn);
             crate::gold::set(c, crate::gold::Account::Carried, 1234);
         }
+        g.descriptors.get_mut(&conn).unwrap().character = Some(ch);
+        let gear = g.create_obj(crate::object::Object::new(
+            9003,
+            "gear".to_string(),
+            "some gear".to_string(),
+        ));
+        g.obj_to_char(gear, ch);
+        assert!(crate::objsave::crash_crashsave(&mut g, ch));
+        let crash_file = crate::objsave::crash_filename(&g.config.lib_path, "Richvictim").unwrap();
+        let before = std::fs::read(&crash_file).unwrap();
 
         weather_die(&mut g, ch, WEATHER_FIRESTORM);
 
-        assert!(!g.char_exists(ch));
+        let victim = g.get_char(ch).expect("a dead player stays in the game");
+        assert_eq!(victim.points.hit, 1);
+        assert_eq!(victim.points.gold, 0);
+        assert!(victim.carrying.is_empty());
+        assert_eq!(g.descriptors[&conn].character, Some(ch));
+        assert!(g.take_player_save_requests().contains(&ch));
+        let after = std::fs::read(&crash_file).unwrap();
+        assert!(after.len() < before.len(), "the old gear is still on disk");
+        let _ = std::fs::remove_dir_all(dir);
         let corpse = *g.rooms[room].contents.first().expect("weather corpse");
         let money = g
             .get_obj(corpse)

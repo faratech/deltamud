@@ -645,11 +645,11 @@ fn get_check_money(g: &mut GameState, ch: CharId, obj: ObjId) {
     }
 }
 
-/// Pandora's Box spec proc (boxkill). Never fires for normal items (vnum -100
-/// is not loaded), but kept faithful to the C.
-fn boxkill(g: &mut GameState, ch: CharId, obj: ObjId) {
+/// Pandora's Box spec proc (boxkill). Returns true when it killed `ch`: a dead
+/// player is moved elsewhere, so the caller must stop getting objects.
+fn boxkill(g: &mut GameState, ch: CharId, obj: ObjId) -> bool {
     if is_immort(g, ch) {
-        return;
+        return false;
     }
     g.send_to_char(
         ch,
@@ -690,8 +690,7 @@ fn boxkill(g: &mut GameState, ch: CharId, obj: ObjId) {
     }
     g.affect_total(ch);
     // C act.item.c:207-214: death cry, corpse, and the immortal mudlog
-    // accompany the box death; the port skipped all three (#132). Dead code
-    // in practice (Pandora's Box never loads) - ported for fidelity.
+    // accompany the box death; the port skipped all three (#132).
     crate::combat::death_cry(g, ch);
     g.extract_obj(obj);
     let (rname, is_npc) = match g.get_char(ch) {
@@ -708,7 +707,7 @@ fn boxkill(g: &mut GameState, ch: CharId, obj: ObjId) {
         .get_char(ch)
         .map(|c| c.get_name().to_string())
         .unwrap_or_else(|| "someone".into());
-    g.extract_char(ch);
+    crate::combat::finish_death(g, ch);
     if !is_npc {
         crate::syslog::mudlog(
             g,
@@ -717,9 +716,17 @@ fn boxkill(g: &mut GameState, ch: CharId, obj: ObjId) {
             LVL_IMMORT,
         );
     }
+    true
 }
 
-fn perform_get_from_container(g: &mut GameState, ch: CharId, obj: ObjId, cont: ObjId, mode: i32) {
+/// Returns true when the object killed `ch` (see boxkill).
+fn perform_get_from_container(
+    g: &mut GameState,
+    ch: CharId,
+    obj: ObjId,
+    cont: ObjId,
+    mode: i32,
+) -> bool {
     // C act.item.c:223: containers veto via get_otrigger too (#140).
     if mode == FIND_OBJ_INV
         || (can_take_obj(g, ch, obj) && crate::dg_triggers::get_otrigger(g, obj, ch))
@@ -757,13 +764,15 @@ fn perform_get_from_container(g: &mut GameState, ch: CharId, obj: ObjId, cont: O
             );
             get_check_money(g, ch, obj);
             if obj_vnum(g, obj) == PANDORAS_BOX_VNUM {
-                boxkill(g, ch, obj);
+                return boxkill(g, ch, obj);
             }
         }
     }
+    false
 }
 
-fn get_from_container(g: &mut GameState, ch: CharId, cont: ObjId, arg: &str, mode: i32) {
+/// Returns true when an object killed `ch` (see boxkill).
+fn get_from_container(g: &mut GameState, ch: CharId, cont: ObjId, arg: &str, mode: i32) -> bool {
     let (obj_dotmode, name) = find_all_dots(arg);
 
     if obj_val(g, cont, 1) & CONT_CLOSED != 0 {
@@ -786,12 +795,12 @@ fn get_from_container(g: &mut GameState, ch: CharId, cont: ObjId, arg: &str, mod
                 let msg = format!("There doesn't seem to be {} {} in $p.", an(arg), arg);
                 act(g, &msg, false, ch, Some(cont), ActArg::None, To::Char);
             }
-            Some(obj) => perform_get_from_container(g, ch, obj, cont, mode),
+            Some(obj) => return perform_get_from_container(g, ch, obj, cont, mode),
         }
     } else {
         if obj_dotmode == FIND_ALLDOT && name.is_empty() {
             g.send_to_char(ch, "Get all of what?\r\n");
-            return;
+            return false;
         }
         let mut found = false;
         let contains = g
@@ -801,7 +810,9 @@ fn get_from_container(g: &mut GameState, ch: CharId, cont: ObjId, arg: &str, mod
         for obj in contains {
             if can_see_obj(g, ch, obj) && (obj_dotmode == FIND_ALL || obj_isname(g, &name, obj)) {
                 found = true;
-                perform_get_from_container(g, ch, obj, cont, mode);
+                if perform_get_from_container(g, ch, obj, cont, mode) {
+                    return true;
+                }
             }
         }
         if !found {
@@ -821,8 +832,10 @@ fn get_from_container(g: &mut GameState, ch: CharId, cont: ObjId, arg: &str, mod
             }
         }
     }
+    false
 }
 
+/// Returns true when the object killed `ch` (see boxkill).
 fn perform_get_from_room(g: &mut GameState, ch: CharId, obj: ObjId) -> bool {
     // C act.item.c:302: `if (can_take_obj(ch, obj) && get_otrigger(obj, ch))`
     // - an OTRIG_GET script can veto the pickup (issue #140/#C3).
@@ -864,9 +877,8 @@ fn perform_get_from_room(g: &mut GameState, ch: CharId, obj: ObjId) -> bool {
         }
         get_check_money(g, ch, obj);
         if obj_vnum(g, obj) == PANDORAS_BOX_VNUM {
-            boxkill(g, ch, obj);
+            return boxkill(g, ch, obj);
         }
-        return true;
     }
     false
 }
@@ -898,7 +910,9 @@ fn get_from_room(g: &mut GameState, ch: CharId, arg: &str) {
         for obj in contents {
             if can_see_obj(g, ch, obj) && (dotmode == FIND_ALL || obj_isname(g, &name, obj)) {
                 found = true;
-                perform_get_from_room(g, ch, obj);
+                if perform_get_from_room(g, ch, obj) {
+                    return;
+                }
             }
         }
         if !found {
@@ -940,7 +954,9 @@ pub fn do_get(g: &mut GameState, ch: CharId, argument: &str, _subcmd: i32) {
                         To::Char,
                     );
                 }
-                Some(cont) => get_from_container(g, ch, cont, &arg1, mode),
+                Some(cont) => {
+                    get_from_container(g, ch, cont, &arg1, mode);
+                }
             }
         } else {
             if cont_dotmode == FIND_ALLDOT && arg2.is_empty() {
@@ -958,7 +974,9 @@ pub fn do_get(g: &mut GameState, ch: CharId, argument: &str, _subcmd: i32) {
                 {
                     if obj_type(g, cont) == Some(ObjectType::Container) {
                         found = true;
-                        get_from_container(g, ch, cont, &arg1, FIND_OBJ_INV);
+                        if get_from_container(g, ch, cont, &arg1, FIND_OBJ_INV) {
+                            return;
+                        }
                     } else if cont_dotmode == FIND_ALLDOT {
                         found = true;
                         act(
@@ -981,7 +999,9 @@ pub fn do_get(g: &mut GameState, ch: CharId, argument: &str, _subcmd: i32) {
                         && (cont_dotmode == FIND_ALL || obj_isname(g, &cont_name, cont))
                     {
                         if obj_type(g, cont) == Some(ObjectType::Container) {
-                            get_from_container(g, ch, cont, &arg1, FIND_OBJ_ROOM);
+                            if get_from_container(g, ch, cont, &arg1, FIND_OBJ_ROOM) {
+                                return;
+                            }
                             found = true;
                         } else if cont_dotmode == FIND_ALLDOT {
                             act(

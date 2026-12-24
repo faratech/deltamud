@@ -103,6 +103,7 @@ impl Game {
             );
             return;
         }
+        crate::auction::cancel_auction(&mut self.state);
         if self.persist_copyover_players().await != 0 {
             self.state.send_to_char(
                 requester,
@@ -234,6 +235,7 @@ impl Game {
     ) -> std::result::Result<ShutdownReport, crate::olc::OlcFlushError> {
         // C comm.c:458-510: flush the OLC save list before stopping (#262).
         crate::olc::flush_save_list_to_disk(&mut self.state)?;
+        crate::auction::cancel_auction(&mut self.state);
         let conn_ids: Vec<ConnId> = self.state.descriptors.keys().copied().collect();
         let mut report = ShutdownReport::default();
 

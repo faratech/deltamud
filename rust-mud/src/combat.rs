@@ -2141,6 +2141,27 @@ pub(crate) fn create_money(g: &mut GameState, amount: i32) -> ObjId {
     g.create_obj(obj)
 }
 
+/// Final step of a death, once the victim's things are out in the world: NPCs
+/// are extracted, players respawn or turn ghost. The emptied player is saved at
+/// once, because the last saved copy still holds everything they lost.
+pub(crate) fn finish_death(g: &mut GameState, victim: CharId) {
+    let Some((is_npc, level)) = g.get_char(victim).map(|c| (c.is_npc, c.player.level)) else {
+        return;
+    };
+    if is_npc {
+        g.extract_char(victim);
+        return;
+    }
+    crate::cmd_movement::dismount_char(g, victim);
+    if level < 30 {
+        respawn_pc(g, victim);
+    } else {
+        ghost_pc(g, victim);
+    }
+    crate::objsave::crash_crashsave(g, victim);
+    g.request_player_save(victim);
+}
+
 fn respawn_pc(g: &mut GameState, victim: CharId) {
     g.char_from_room(victim);
     let home = g

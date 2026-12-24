@@ -749,7 +749,9 @@ pub(crate) fn cancel_on_departure(g: &mut GameState, ch: CharId) {
     }
 }
 
-fn cancel_auction(g: &mut GameState) {
+/// Return the lot and refund the bid. Also run before every whole-server save:
+/// escrow lives only in memory. Does nothing when no auction is running.
+pub(crate) fn cancel_auction(g: &mut GameState) {
     let (seller_id, bidder_id, obj, bid) = {
         let a = auction(g);
         (a.seller, a.bidder, a.obj, a.bid)

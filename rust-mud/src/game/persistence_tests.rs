@@ -562,3 +562,147 @@ async fn descriptorless_exit_hands_off_snapshot_before_extraction() {
         654
     );
 }
+
+/// What the next login would restore from this player's object file.
+fn stored_vnums(game: &mut Game, name: &str) -> Vec<i32> {
+    let body = game.state.create_char(Character::new_player(
+        name.into(),
+        Class::Warrior,
+        Race::Human,
+    ));
+    let lib_path = game.state.config.lib_path.clone();
+    crate::objsave::crash_load(&mut game.state, body, &lib_path);
+    let carried = game.state.get_char(body).unwrap().carrying.clone();
+    carried
+        .iter()
+        .map(|&oid| game.state.get_obj(oid).unwrap().item_number)
+        .collect()
+}
+
+#[tokio::test]
+async fn running_auction_is_settled_before_shutdown_and_copyover_saves() {
+    for mode in ["shutdown", "copyover"] {
+        let db = Arc::new(MockDatabase::new());
+        let (mut game, _lib) = fixture(db.clone());
+        let seller =
+            super::tests::persistent_connected_player(&mut game, &db, ConnId(1), "Seller", 10)
+                .await;
+        let bidder =
+            super::tests::persistent_connected_player(&mut game, &db, ConnId(2), "Bidder", 10)
+                .await;
+        game.state.char_to_room(seller, 0);
+        game.state.char_to_room(bidder, 0);
+        game.state.obj_protos.insert(
+            9003,
+            super::rental_tests::rental_proto(9003, crate::object::ObjectType::Other),
+        );
+        let lot = game.state.load_object(9003).unwrap();
+        game.state.obj_to_char(lot, seller);
+        crate::gold::set(
+            game.state.get_char_mut(bidder).unwrap(),
+            crate::gold::Account::Carried,
+            500,
+        );
+        crate::auction::do_auction(&mut game.state, seller, "gear9003 100", 0);
+        crate::auction::do_bid(&mut game.state, bidder, "200", 0);
+        assert_eq!(game.state.get_char(bidder).unwrap().points.gold, 300);
+        assert!(game.state.get_char(seller).unwrap().carrying.is_empty());
+
+        if mode == "shutdown" {
+            assert!(game.shutdown_save().await.unwrap().persistence_succeeded());
+            assert_eq!(stored_vnums(&mut game, "Seller"), [9003]);
+        } else {
+            // Stops at the missing listener, after the player rows are saved
+            // and before the object files are.
+            game.execute_copyover(seller).await;
+            assert_eq!(game.state.get_char(seller).unwrap().carrying, [lot]);
+        }
+        assert_eq!(game.state.econ.auction.obj, None, "{mode}");
+        assert_eq!(
+            db.load_player("Bidder").await.unwrap().points.gold,
+            500,
+            "{mode}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn box_and_death_trap_deaths_persist_the_emptied_player() {
+    use crate::object::ObjectType::Other;
+    for (cause, level) in [("box", 10), ("box", 35), ("trap", 10), ("trap", 35)] {
+        let db = Arc::new(MockDatabase::new());
+        let (mut game, _lib) = fixture(db.clone());
+        let start = game
+            .state
+            .add_room(Room::new(155, 1, "Start".into(), String::new()));
+        let mut room = Room::new(1439, 14, "Trap".into(), String::new());
+        room.room_flags |= crate::room::RoomFlags::DEATH;
+        let trap = game.state.add_room(room);
+        game.state
+            .add_room(Room::new(99, 0, "Space".into(), String::new()));
+        game.state.rooms[start].exits[0] = Some(crate::room::Exit {
+            description: None,
+            keyword: None,
+            exit_info: 0,
+            key: NOTHING,
+            to_room: 1439,
+        });
+        for vnum in [180, 9003, 9004] {
+            game.state
+                .obj_protos
+                .insert(vnum, super::rental_tests::rental_proto(vnum, Other));
+        }
+        let conn = ConnId(1);
+        let player =
+            super::tests::persistent_connected_player(&mut game, &db, conn, "Doomed", level).await;
+        game.state.char_to_room(player, start);
+        let gear = game.state.load_object(9003).unwrap();
+        game.state.obj_to_char(gear, player);
+        {
+            let body = game.state.get_char_mut(player).unwrap();
+            body.aff_abils.str = 18;
+            body.aff_abils.dex = 18;
+            body.points.move_points = 80;
+            crate::gold::set(body, crate::gold::Account::Carried, 500);
+        }
+        crate::objsave::crash_save_all(&mut game.state);
+        game.drain_player_save_requests().await;
+        assert_eq!(game.await_all_player_saves().await, 0);
+        assert_eq!(db.load_player("Doomed").await.unwrap().points.gold, 500);
+
+        if cause == "box" {
+            for vnum in [9004, 180, 9004] {
+                let oid = game.state.load_object(vnum).unwrap();
+                game.state.obj_to_room(oid, start);
+            }
+            crate::cmd_item::do_get(&mut game.state, player, "all", 0);
+        } else {
+            crate::cmd_movement::perform_move(&mut game.state, player, 0, false);
+        }
+        game.drain_player_save_requests().await;
+        assert_eq!(game.await_all_player_saves().await, 0);
+
+        let body = game.state.get_char(player).expect("still in the game");
+        assert!(body.carrying.is_empty(), "{cause} {level}");
+        let home = if level < 30 { 100 } else { 99 };
+        assert_eq!(game.state.rooms[body.in_room.unwrap()].number, home);
+        assert_eq!(game.state.descriptors[&conn].character, Some(player));
+        let saved_gold = db.load_player("Doomed").await.unwrap().points.gold;
+        if cause == "box" {
+            assert_eq!(saved_gold, 0);
+            let left: Vec<i32> = game.state.rooms[start]
+                .contents
+                .iter()
+                .map(|&oid| game.state.get_obj(oid).unwrap().item_number)
+                .collect();
+            assert!(left.contains(&9004), "the dead must stop picking things up");
+        } else {
+            assert_eq!(saved_gold, 500);
+            assert_eq!(game.state.rooms[trap].contents, [gear]);
+        }
+        assert!(
+            stored_vnums(&mut game, "Doomed").is_empty(),
+            "{cause} {level}"
+        );
+    }
+}
