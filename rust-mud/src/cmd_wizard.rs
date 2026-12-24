@@ -2653,7 +2653,7 @@ pub fn do_last(g: &mut GameState, ch: CharId, arg: &str, _subcmd: i32) {
 /// ctime()-style rendering of a unix timestamp for the `last` line (C uses the
 /// libc ctime(&last_logon), e.g. "Mon Jun 15 13:04:22 2026"). chrono's
 /// "%a %b %e %T %Y" matches that fixed-width format.
-fn ctime(unix: i64) -> String {
+pub(crate) fn ctime(unix: i64) -> String {
     use chrono::TimeZone;
     chrono::Local
         .timestamp_opt(unix, 0)

@@ -3805,7 +3805,7 @@ pub fn do_whois(g: &mut GameState, ch: CharId, argument: &str, _subcmd: i32) {
 }
 
 /// ctime(t) (POSIX): "Www Mmm dd hh:mm:ss yyyy\n".
-fn ctime_str(unix: i64) -> String {
+pub(crate) fn ctime_str(unix: i64) -> String {
     use chrono::TimeZone;
     chrono::Local
         .timestamp_opt(unix, 0)

@@ -630,7 +630,7 @@ fn name_of(g: &GameState, ch: CharId) -> String {
 /// Format a unix timestamp the way C's `asctime(localtime())[..10]` does for the
 /// ban list — the "Www Mmm dd" prefix (e.g. "Mon Jun 15"). A zero date is
 /// rendered "Unknown" by the caller.
-fn ban_date_str(date: i64) -> String {
+pub(crate) fn ban_date_str(date: i64) -> String {
     use chrono::{Local, TimeZone};
     match Local.timestamp_opt(date, 0).single() {
         Some(dt) => dt.format("%a %b %d").to_string(),

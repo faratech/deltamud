@@ -37,6 +37,8 @@ mod copyover;
 mod database;
 mod database_compat;
 mod database_timeout;
+#[cfg(test)]
+mod date_format_tests;
 mod db_api;
 mod deity;
 mod dg_comm;

@@ -2594,7 +2594,7 @@ fn now() -> i64 {
 /// fmt_date(): "Mon Day Year"-style 10-char prefix of asctime(localtime(t)),
 /// matching C's `*(timestr+10)=0` truncation (e.g. "Sun Jun 15"). We render in
 /// UTC via chrono to avoid a libc localtime dependency.
-fn fmt_date(unix: i64) -> String {
+pub(crate) fn fmt_date(unix: i64) -> String {
     use chrono::{TimeZone, Utc};
     match Utc.timestamp_opt(unix, 0).single() {
         Some(dt) => dt.format("%a %b %e").to_string(),
