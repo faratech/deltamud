@@ -548,7 +548,7 @@ pub(crate) fn do_stat_character(g: &mut GameState, ch: CharId, k: CharId) {
     let clan = kc.clan;
     let time_birth = kc.player.time_birth;
     let time_played = kc.player.time_played.max(0);
-    let last_logon = kc.last_logon.timestamp();
+    let last_logon = kc.last_logon.as_second();
     let practices = kc.spells_to_learn;
     let next_quest = kc.next_quest;
     let countdown = kc.quest_countdown;

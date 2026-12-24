@@ -26,7 +26,6 @@
 
 use crate::state::GameState;
 use crate::types::{CharId, LVL_IMMORT, Level};
-use chrono::Local;
 use std::fs::OpenOptions;
 use std::io::Write;
 
@@ -92,9 +91,11 @@ fn color_lev(prf: i64) -> i32 {
 /// log file is unwritable.
 fn append_syslog_file(lib_path: &str, str: &str) {
     // asctime is "Sun Jul  3 12:34:56 1992\n"; tmp+4 drops the weekday and the
-    // %-15.15s field keeps "Jul  3 12:34:56" (chrono "%b %e %H:%M:%S", %e being
+    // %-15.15s field keeps "Jul  3 12:34:56" (strftime "%b %e %H:%M:%S", %e being
     // the space-padded day-of-month).
-    let stamp = Local::now().format("%b %e %H:%M:%S").to_string();
+    let stamp = jiff::ZonedDateTime::now()
+        .strftime("%b %e %H:%M:%S")
+        .to_string();
     let path = format!("{}/{}", lib_path.trim_end_matches('/'), SYSLOG_REL);
     // Size-based rotation before the append so the live file stays bounded.
     rotate_if_needed(&path);

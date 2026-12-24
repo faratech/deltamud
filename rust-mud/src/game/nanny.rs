@@ -1399,7 +1399,7 @@ ARE YOU ABSOLUTELY SURE?\r\n\r\nPlease type \"yes\" to confirm: ",
                     .unwrap_or_default();
                 self.state.update_player_index_from_character(
                     &ch,
-                    ch.last_logon.timestamp(),
+                    ch.last_logon.as_second(),
                     &host,
                 );
                 crate::mail::mail_register_player(&mut self.state, ch.idnum, &name);
@@ -1853,9 +1853,9 @@ ARE YOU ABSOLUTELY SURE?\r\n\r\nPlease type \"yes\" to confirm: ",
             .get(&conn_id)
             .map(|d| d.host.clone())
             .unwrap_or_default();
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         let index_snapshot = if let Some(c) = self.state.get_char_mut(id) {
-            c.last_logon = chrono::Utc::now();
+            c.last_logon = jiff::Timestamp::now();
             Some(c.clone())
         } else {
             None
@@ -2158,7 +2158,7 @@ ARE YOU ABSOLUTELY SURE?\r\n\r\nPlease type \"yes\" to confirm: ",
                 if let Some(snapshot) = self.snapshot_online_player_for_save(cid) {
                     self.state.update_player_index_from_character(
                         &snapshot,
-                        snapshot.last_logon.timestamp(),
+                        snapshot.last_logon.as_second(),
                         &host,
                     );
                     self.queue_player_save(snapshot, host);
@@ -2214,7 +2214,7 @@ ARE YOU ABSOLUTELY SURE?\r\n\r\nPlease type \"yes\" to confirm: ",
             if let Some(snapshot) = self.snapshot_online_player_for_save(cid) {
                 self.state.update_player_index_from_character(
                     &snapshot,
-                    snapshot.last_logon.timestamp(),
+                    snapshot.last_logon.as_second(),
                     &host,
                 );
                 if let Err(error) = crate::alias::write_aliases(

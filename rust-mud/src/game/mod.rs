@@ -635,7 +635,7 @@ impl Game {
             deferred_messages: VecDeque::new(),
             metrics: Arc::new(Metrics::new()),
             who_snapshot: Arc::new(std::sync::RwLock::new(String::new())),
-            started_at: chrono::Utc::now().timestamp(),
+            started_at: jiff::Timestamp::now().as_second(),
             zone_minute_timer: 0,
             zone_reset_queue: Vec::new(),
             mins_since_crashsave: 0,
@@ -1661,7 +1661,7 @@ mod tests {
         );
         ch.desc = Some(conn);
         ch.player.time_played = 40;
-        ch.last_logon = chrono::Utc::now() - chrono::Duration::seconds(90);
+        ch.last_logon = jiff::Timestamp::now() - jiff::SignedDuration::from_secs(90);
         let cid = game.state.create_char(ch);
         game.state.descriptors.get_mut(&conn).unwrap().character = Some(cid);
 
@@ -1671,7 +1671,12 @@ mod tests {
         let live = game.state.get_char(cid).unwrap();
         assert_eq!(live.player.time_played, snapshot.player.time_played);
         assert_eq!(live.last_logon, snapshot.last_logon);
-        assert!((chrono::Utc::now() - live.last_logon).num_seconds() <= 1);
+        assert!(
+            jiff::Timestamp::now()
+                .duration_since(live.last_logon)
+                .as_secs()
+                <= 1
+        );
     }
 
     #[tokio::test(flavor = "current_thread")]

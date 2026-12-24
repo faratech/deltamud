@@ -262,8 +262,7 @@ impl Game {
         if rh < 0 {
             return;
         }
-        use chrono::Timelike;
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now().to_zoned_datetime(jiff::tz::TimeZone::UTC);
         let (hr, min) = (now.hour() as i32, now.minute() as i32);
         self.autoreboot_check_at((rh, rm, wh, wm), hr, min);
     }

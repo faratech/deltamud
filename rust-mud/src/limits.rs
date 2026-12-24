@@ -99,7 +99,7 @@ fn age_year(g: &GameState, ch: CharId) -> i64 {
         Some(c) => c.player.time_birth,
         None => 0,
     };
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     // mud_time_passed (utils.c): peel hours/days/months; the whole remainder
     // is years. player_age.year += 17 (all players start at 17).
     let total = now - birth;

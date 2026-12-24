@@ -10,12 +10,12 @@ impl Game {
         &mut self,
         ch: CharId,
     ) -> Option<crate::character::Character> {
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         let c = self.state.get_char_mut(ch)?;
         if c.is_npc {
             return None;
         }
-        let elapsed = (now - c.last_logon).num_seconds().max(0);
+        let elapsed = now.duration_since(c.last_logon).as_secs().max(0);
         c.player.time_played = c.player.time_played.saturating_add(elapsed);
         c.last_logon = now;
         Some(c.clone())
@@ -30,12 +30,12 @@ impl Game {
         &self,
         ch: CharId,
     ) -> Option<crate::character::Character> {
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         let mut snapshot = self.state.get_char(ch)?.clone();
         if snapshot.is_npc {
             return None;
         }
-        let elapsed = (now - snapshot.last_logon).num_seconds().max(0);
+        let elapsed = now.duration_since(snapshot.last_logon).as_secs().max(0);
         snapshot.player.time_played = snapshot.player.time_played.saturating_add(elapsed);
         snapshot.last_logon = now;
         crate::arena::apply_process_exit_state_to_snapshot(&self.state, ch, &mut snapshot);
@@ -339,7 +339,7 @@ impl Game {
             self.state.players_by_name.remove(&key);
             if let Some(ref s) = snap {
                 self.state
-                    .update_player_index_from_character(s, s.last_logon.timestamp(), "");
+                    .update_player_index_from_character(s, s.last_logon.as_second(), "");
             }
             self.state.extract_char(id);
             if let Some(s) = snap.filter(|_| !password_only) {
@@ -571,7 +571,7 @@ impl Game {
                     if let Some(snapshot) = self.state.get_char(request.victim).cloned() {
                         self.state.update_player_index_from_character(
                             &snapshot,
-                            snapshot.last_logon.timestamp(),
+                            snapshot.last_logon.as_second(),
                             "",
                         );
                     }
@@ -597,7 +597,7 @@ impl Game {
                     if let Some(snapshot) = self.state.get_char(request.victim).cloned() {
                         self.state.update_player_index_from_character(
                             &snapshot,
-                            snapshot.last_logon.timestamp(),
+                            snapshot.last_logon.as_second(),
                             "",
                         );
                     }
@@ -618,7 +618,7 @@ impl Game {
                     if let Some(snapshot) = self.state.get_char(request.victim).cloned() {
                         self.state.update_player_index_from_character(
                             &snapshot,
-                            snapshot.last_logon.timestamp(),
+                            snapshot.last_logon.as_second(),
                             "",
                         );
                     }
@@ -1036,7 +1036,7 @@ impl Game {
             if let Some(snapshot) = self.state.get_char(request.victim).cloned() {
                 self.state.update_player_index_from_character(
                     &snapshot,
-                    snapshot.last_logon.timestamp(),
+                    snapshot.last_logon.as_second(),
                     "",
                 );
             }
@@ -1240,7 +1240,7 @@ impl Game {
                 .unwrap_or_default();
             self.state.update_player_index_from_character(
                 &snapshot,
-                snapshot.last_logon.timestamp(),
+                snapshot.last_logon.as_second(),
                 &host,
             );
             if let Err(err) = crate::alias::write_aliases(

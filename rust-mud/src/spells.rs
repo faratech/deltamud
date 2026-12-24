@@ -951,7 +951,7 @@ fn identify_quality_line(curr_slots: i32, total_slots: i32, viewer_level: Level)
 }
 
 fn character_age_parts(birth: i64) -> (i64, i64, i64, i64) {
-    let mut total = (chrono::Utc::now().timestamp() - birth).max(0);
+    let mut total = (jiff::Timestamp::now().as_second() - birth).max(0);
     let hours = (total / SECS_PER_MUD_HOUR) % 24;
     total -= SECS_PER_MUD_HOUR * hours;
     let days = (total / SECS_PER_MUD_DAY) % 35;
@@ -1775,7 +1775,7 @@ mod tests {
         let mut g = GameState::new(Config::default());
         let ch = connected_player(&mut g, "Caster", ConnId(1));
         let mut target = Character::new_player("Target".into(), Class::Cleric, Race::Human);
-        target.player.time_birth = chrono::Utc::now().timestamp()
+        target.player.time_birth = jiff::Timestamp::now().as_second()
             - (2 * SECS_PER_MUD_YEAR)
             - (3 * SECS_PER_MUD_MONTH)
             - (4 * SECS_PER_MUD_DAY)

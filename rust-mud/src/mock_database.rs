@@ -592,7 +592,7 @@ impl crate::DatabaseInterface for MockDatabase {
                 level: s.character.player.level,
                 trust: s.character.trust,
                 class: s.character.player.class,
-                last_logon: s.character.last_logon.timestamp(),
+                last_logon: s.character.last_logon.as_second(),
                 host: String::new(),
                 act_flags: s.character.act_flags,
                 clan: s.character.clan,

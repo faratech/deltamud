@@ -190,7 +190,7 @@ fn mud_age_parts(birth: i64) -> (i64, i64, i64, i64) {
     const SECS_PER_MUD_MONTH: i64 = 35 * SECS_PER_MUD_DAY;
     const SECS_PER_MUD_YEAR: i64 = 17 * SECS_PER_MUD_MONTH;
 
-    let mut total = (chrono::Utc::now().timestamp() - birth).max(0);
+    let mut total = (jiff::Timestamp::now().as_second() - birth).max(0);
     let hours = (total / SECS_PER_MUD_HOUR) % 24;
     total -= SECS_PER_MUD_HOUR * hours;
     let days = (total / SECS_PER_MUD_DAY) % 35;
@@ -3750,7 +3750,7 @@ pub fn do_whois(g: &mut GameState, ch: CharId, argument: &str, _subcmd: i32) {
                 c.player.level,
                 race_name(c.player.race).to_string(),
                 class_name(c.player.class).to_string(),
-                c.last_logon.timestamp(),
+                c.last_logon.as_second(),
                 exact_player_authority(g, v),
             ),
             None => return,
@@ -3806,12 +3806,10 @@ pub fn do_whois(g: &mut GameState, ch: CharId, argument: &str, _subcmd: i32) {
 
 /// ctime(t) (POSIX): "Www Mmm dd hh:mm:ss yyyy\n".
 pub(crate) fn ctime_str(unix: i64) -> String {
-    use chrono::TimeZone;
-    chrono::Local
-        .timestamp_opt(unix, 0)
-        .single()
-        .map(|t| format!("{}\n", t.format("%a %b %e %T %Y")))
-        .unwrap_or_else(|| "unknown\n".to_string())
+    jiff::Timestamp::from_second(unix)
+        .map(|t| t.to_zoned_datetime(jiff::tz::TimeZone::system()))
+        .map(|t| format!("{}\n", t.strftime("%a %b %e %T %Y")))
+        .unwrap_or_else(|_| "unknown\n".to_string())
 }
 
 pub fn do_scan(g: &mut GameState, ch: CharId, _arg: &str, _subcmd: i32) {
@@ -4095,7 +4093,7 @@ mod tests {
         const SECS_PER_MUD_DAY: i64 = 24 * SECS_PER_MUD_HOUR;
         const SECS_PER_MUD_MONTH: i64 = 35 * SECS_PER_MUD_DAY;
         const SECS_PER_MUD_YEAR: i64 = 17 * SECS_PER_MUD_MONTH;
-        g.get_char_mut(ch).unwrap().player.time_birth = chrono::Utc::now().timestamp()
+        g.get_char_mut(ch).unwrap().player.time_birth = jiff::Timestamp::now().as_second()
             - (SECS_PER_MUD_YEAR
                 + 2 * SECS_PER_MUD_MONTH
                 + 3 * SECS_PER_MUD_DAY
@@ -4380,7 +4378,7 @@ mod tests {
     fn do_whois_resolves_offline_players_from_the_index() {
         let mut g = GameState::new(Config::default());
         let ch = connected_player(&mut g, ConnId(1), "Curious", 5);
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         g.update_player_index(7, "Sleeper", 12, now, "example.host");
 
         do_whois(&mut g, ch, "Sleeper", 0);
@@ -4407,7 +4405,7 @@ mod tests {
         let mut g = GameState::new(Config::default());
         let viewer = connected_player(&mut g, ConnId(81), "Viewer", LVL_IMPL);
         g.get_char_mut(viewer).unwrap().trust = 1;
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
 
         g.update_player_index(82, "HiddenStaff", 1, now, "staff.example");
         g.player_table
@@ -4442,7 +4440,7 @@ mod tests {
             viewer.trust = i32::from(LVL_IMMORT);
             viewer.idnum = 84;
         }
-        let now = chrono::Utc::now().timestamp();
+        let now = jiff::Timestamp::now().as_second();
         g.update_player_index(85, "Staff", 1, now, "staff.example");
         g.player_table
             .iter_mut()
@@ -4471,7 +4469,7 @@ mod tests {
         const SECS_PER_MUD_DAY: i64 = 24 * SECS_PER_MUD_HOUR;
         const SECS_PER_MUD_YEAR: i64 = 17 * 35 * SECS_PER_MUD_DAY;
         g.get_char_mut(ch).unwrap().player.time_birth =
-            chrono::Utc::now().timestamp() - SECS_PER_MUD_YEAR;
+            jiff::Timestamp::now().as_second() - SECS_PER_MUD_YEAR;
 
         do_status(&mut g, ch, "", 0);
 

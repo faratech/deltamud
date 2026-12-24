@@ -631,10 +631,12 @@ fn name_of(g: &GameState, ch: CharId) -> String {
 /// ban list — the "Www Mmm dd" prefix (e.g. "Mon Jun 15"). A zero date is
 /// rendered "Unknown" by the caller.
 pub(crate) fn ban_date_str(date: i64) -> String {
-    use chrono::{Local, TimeZone};
-    match Local.timestamp_opt(date, 0).single() {
-        Some(dt) => dt.format("%a %b %d").to_string(),
-        None => "Unknown".to_string(),
+    match jiff::Timestamp::from_second(date) {
+        Ok(dt) => dt
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .strftime("%a %b %d")
+            .to_string(),
+        Err(_) => "Unknown".to_string(),
     }
 }
 
@@ -709,7 +711,7 @@ pub fn do_ban(g: &mut GameState, ch: CharId, argument: &str, _subcmd: i32) {
     };
 
     let banner = name_of(g, ch);
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
 
     // Duplicate check + insert under the lock, then persist a snapshot.
     let duplicate = data(g).ban_list.iter().any(|n| str_cmp(&n.site, &site_lc));

@@ -2280,7 +2280,7 @@ pub fn do_gen_write(g: &mut GameState, ch: CharId, argument: &str, subcmd: i32) 
 
     // C act.other.c:1564: "%-8s (%6.6s) [%5s] %s\n" — name, the asctime "Mmm dd"
     // slice, the room vnum, then the report.
-    let stamp = chrono::Local::now().format("%b %e").to_string();
+    let stamp = jiff::ZonedDateTime::now().strftime("%b %e").to_string();
     use std::io::Write;
     let line = format!("{:<8} ({:6.6}) [{}] {}\n", name, stamp, room, argument);
     if fl.write_all(line.as_bytes()).is_err() {

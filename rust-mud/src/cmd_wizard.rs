@@ -2545,10 +2545,10 @@ pub fn do_wizlock(g: &mut GameState, ch: CharId, arg: &str, _subcmd: i32) {
 // ===========================================================================
 pub fn do_date(g: &mut GameState, ch: CharId, _arg: &str, subcmd: i32) {
     // The C command formats asctime(localtime(time(0)/boot_time)). We have the
-    // wall clock via chrono; boot_time is not surfaced, so uptime is derived
+    // wall clock via jiff; boot_time is not surfaced, so uptime is derived
     // from g.pulse (10 pulses/sec => seconds = pulse/10).
-    let now = chrono::Local::now();
-    let tmstr = now.format("%a %b %e %H:%M:%S %Y").to_string();
+    let now = jiff::ZonedDateTime::now();
+    let tmstr = now.strftime("%a %b %e %H:%M:%S %Y").to_string();
     if subcmd == SCMD_DATE {
         g.send_to_char(
             ch,
@@ -2651,15 +2651,13 @@ pub fn do_last(g: &mut GameState, ch: CharId, arg: &str, _subcmd: i32) {
 }
 
 /// ctime()-style rendering of a unix timestamp for the `last` line (C uses the
-/// libc ctime(&last_logon), e.g. "Mon Jun 15 13:04:22 2026"). chrono's
+/// libc ctime(&last_logon), e.g. "Mon Jun 15 13:04:22 2026"). jiff's
 /// "%a %b %e %T %Y" matches that fixed-width format.
 pub(crate) fn ctime(unix: i64) -> String {
-    use chrono::TimeZone;
-    chrono::Local
-        .timestamp_opt(unix, 0)
-        .single()
-        .map(|t| t.format("%a %b %e %T %Y").to_string())
-        .unwrap_or_else(|| "unknown".to_string())
+    jiff::Timestamp::from_second(unix)
+        .map(|t| t.to_zoned_datetime(jiff::tz::TimeZone::system()))
+        .map(|t| t.strftime("%a %b %e %T %Y").to_string())
+        .unwrap_or_else(|_| "unknown".to_string())
 }
 
 fn mud_age_parts(birth: i64) -> (i64, i64, i64, i64) {
@@ -2668,7 +2666,7 @@ fn mud_age_parts(birth: i64) -> (i64, i64, i64, i64) {
     const SECS_PER_MUD_MONTH: i64 = 35 * SECS_PER_MUD_DAY;
     const SECS_PER_MUD_YEAR: i64 = 17 * SECS_PER_MUD_MONTH;
 
-    let mut total = (chrono::Utc::now().timestamp() - birth).max(0);
+    let mut total = (jiff::Timestamp::now().as_second() - birth).max(0);
     let hours = (total / SECS_PER_MUD_HOUR) % 24;
     total -= SECS_PER_MUD_HOUR * hours;
     let days = (total / SECS_PER_MUD_DAY) % 35;
@@ -3458,7 +3456,7 @@ pub fn do_show(g: &mut GameState, ch: CharId, arg: &str, _subcmd: i32) {
                                     c.alignment,
                                     c.spells_to_learn,
                                     c.player.time_birth,
-                                    c.last_logon.timestamp(),
+                                    c.last_logon.as_second(),
                                     c.player.time_played.max(0),
                                 )
                             })
@@ -5567,7 +5565,6 @@ mod tests {
         );
     }
 
-    use chrono::TimeZone;
     #[test]
     fn low_level_copyover_aborts_before_listener_work_when_olc_flush_fails() {
         const MISSING_ZONE: i32 = 29_994;
@@ -6417,12 +6414,9 @@ mod tests {
         g.char_to_room(target, room);
         {
             let c = g.get_char_mut(target).unwrap();
-            c.player.time_birth = chrono::Utc::now().timestamp() - 2 * 17 * 35 * 24 * 75;
+            c.player.time_birth = jiff::Timestamp::now().as_second() - 2 * 17 * 35 * 24 * 75;
             c.player.time_played = 2 * 3600 + 5 * 60;
-            c.last_logon = chrono::Utc
-                .timestamp_opt(1_700_000_000, 0)
-                .single()
-                .unwrap();
+            c.last_logon = jiff::Timestamp::from_second(1_700_000_000).unwrap();
             c.spells_to_learn = 7;
         }
 
@@ -6445,10 +6439,7 @@ mod tests {
             let c = g.get_char_mut(target).unwrap();
             c.player.time_birth = 1_600_000_000;
             c.player.time_played = 3 * 3600 + 12 * 60;
-            c.last_logon = chrono::Utc
-                .timestamp_opt(1_700_000_000, 0)
-                .single()
-                .unwrap();
+            c.last_logon = jiff::Timestamp::from_second(1_700_000_000).unwrap();
             c.spells_to_learn = 9;
         }
 

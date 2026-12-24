@@ -6,7 +6,7 @@
 // it; Tier-0 leaves the extra fields at their defaults.
 
 use crate::types::*;
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use std::collections::HashMap;
 
 #[derive(Debug, Clone, Copy, Default)]
@@ -230,13 +230,13 @@ pub struct Character {
     pub ignore_list: Vec<IgnoreEntry>,
 
     // Timestamps
-    pub created_at: DateTime<Utc>,
-    pub last_logon: DateTime<Utc>,
+    pub created_at: Timestamp,
+    pub last_logon: Timestamp,
 }
 
 impl Character {
     fn blank(is_npc: bool, nr: MobVnum) -> Self {
-        let now = Utc::now();
+        let now = Timestamp::now();
         Character {
             id: CharId(0),
             idnum: -1,

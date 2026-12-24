@@ -150,7 +150,7 @@ pub fn player_main_values(ch: &Character, pwd_hash: &str, host: &str) -> Vec<Val
         Value::from(ch.player.weight),
         Value::from(ch.player.height),
         Value::from(pwd_hash),
-        Value::from(ch.last_logon.timestamp()),
+        Value::from(ch.last_logon.as_second()),
         Value::from(host),
         Value::from(ch.points.mana),
         Value::from(bare.max_mana),

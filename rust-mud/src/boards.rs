@@ -1155,28 +1155,11 @@ fn delete_doubledollar(s: &str) -> String {
 }
 
 /// Build the C `asctime(localtime())` style timestamp ("Tue Jun 15 ..."), of
-/// which board_write keeps the first 10 chars ("Day Mon DD"). We avoid a hard
-/// chrono format dependency by composing it from chrono::Local.
+/// which board_write keeps the first 10 chars ("Day Mon DD").
 pub(crate) fn board_timestamp() -> String {
-    use chrono::{Datelike, Local, Timelike};
-    let now = Local::now();
-    const WD: [&str; 7] = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-    const MON: [&str; 12] = [
-        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
-    ];
-    let wd = now.weekday().num_days_from_monday() as usize;
-    let mon = (now.month0()) as usize;
-    // asctime: "Www Mmm dd hh:mm:ss yyyy" (day-of-month space-padded to 2).
-    format!(
-        "{} {} {:2} {:02}:{:02}:{:02} {}",
-        WD[wd.min(6)],
-        MON[mon.min(11)],
-        now.day(),
-        now.hour(),
-        now.minute(),
-        now.second(),
-        now.year()
-    )
+    jiff::ZonedDateTime::now()
+        .strftime("%a %b %e %H:%M:%S %Y")
+        .to_string()
 }
 
 #[cfg(test)]

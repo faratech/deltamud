@@ -871,7 +871,7 @@ pub fn do_start_init(g: &mut GameState, ch: CharId) {
 
     // ch->player.time.logon = time(0) — refresh last-logon timestamp.
     if let Some(c) = g.get_char_mut(ch) {
-        c.last_logon = chrono::Utc::now();
+        c.last_logon = jiff::Timestamp::now();
     }
 }
 

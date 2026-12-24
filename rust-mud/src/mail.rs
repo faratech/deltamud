@@ -1626,13 +1626,12 @@ fn take_window(s: &str, start: usize, cap: usize) -> String {
 }
 
 /// asctime(localtime(t)) with the trailing newline stripped (C read_delete).
-/// chrono is already a dependency; render the classic "Wed Jun 15 13:04:22
-/// 2026" form in UTC (the port has no TZ wiring; documented in gaps).
+/// Render the classic "Wed Jun 15 13:04:22 2026" form in UTC (the port has no
+/// TZ wiring; documented in gaps).
 pub(crate) fn fmt_asctime(secs: i64) -> String {
-    use chrono::{TimeZone, Utc};
-    match Utc.timestamp_opt(secs, 0).single() {
-        Some(dt) => dt.format("%a %b %e %H:%M:%S %Y").to_string(),
-        None => "Wed Dec 31 00:00:00 1969".to_string(),
+    match jiff::Timestamp::from_second(secs) {
+        Ok(dt) => dt.strftime("%a %b %e %H:%M:%S %Y").to_string(),
+        Err(_) => "Wed Dec 31 00:00:00 1969".to_string(),
     }
 }
 
